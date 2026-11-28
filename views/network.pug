@@ -1,6 +1,9 @@
 extends layout
 
 block content
+  - const rawPortFilter = settings.network_page.connections_table.port_filter;
+  - const connectionPortFilter = rawPortFilter == null || rawPortFilter === '' ? -1 : Number(rawPortFilter);
+  script(src='/js/nito-peer-order.js')
   script.
     function generateLengthMenu(setting_txPerPage, lengthMenuOpts) {
       var addedLength = false;
@@ -41,20 +44,17 @@ block content
           peers = [];
         }
         var setting_txPerPage = parseInt("#{settings.network_page.connections_table.items_per_page}");
-        var setting_con_port_filter = "#{settings.network_page.connections_table.port_filter}";
+        const portFilter = #{connectionPortFilter};
         var setting_con_hide_protocols = !{JSON.stringify(settings.network_page.connections_table.hide_protocols)};
         var connectionRows = JSON.parse(JSON.stringify(peers));
-
-        if (setting_con_port_filter == null || setting_con_port_filter == '')
-          setting_con_port_filter = '-1';
 
         setting_con_hide_protocols.forEach(function (protocol) {
           connectionRows = connectionRows.filter(v => v.protocol != protocol);
         });
 
-        if (parseInt(setting_con_port_filter) > 0)
-          connectionRows = connectionRows.filter(v => v.port == setting_con_port_filter);
-        else if (setting_con_port_filter == '-1') {
+        if (portFilter > 0)
+          connectionRows = connectionRows.filter(v => v.port == portFilter);
+        else if (portFilter === -1) {
           // remove port key
           connectionRows.forEach(function(obj) {
             delete obj.port
@@ -70,30 +70,26 @@ block content
           connectionRows = [...latestByAddress.values()];
         }
 
-        var columns = [];
-
-        if (setting_con_port_filter == '-1') {
-          columns = [
-            { data: 'address', width: '25%', render: $.fn.dataTable.render.text() },
-            { data: 'protocol', width: '25%', render: $.fn.dataTable.render.text() },
-            { data: 'version', width:'25%', render: $.fn.dataTable.render.text() },
-            { data: 'country', width: '25%', render: $.fn.dataTable.render.text() }
-          ];
-        } else {
-          columns = [
-            { data: 'address', width: '20%', render: $.fn.dataTable.render.text() },
-            { data: 'port', width: '20%', render: $.fn.dataTable.render.text() },
-            { data: 'protocol', width: '20%', render: $.fn.dataTable.render.text() },
-            { data: 'version', width:'20%', render: $.fn.dataTable.render.text() },
-            { data: 'country', width: '20%', render: $.fn.dataTable.render.text() }
-          ];
-        }
+        const showPort = portFilter !== -1;
+        const protocolColumn = showPort ? 2 : 1;
+        const textCell = $.fn.dataTable.render.text();
+        const columns = [
+          {data: 'address', type: 'string', render: {...textCell, sort: NitoPeerOrder.addressKey}},
+          {data: 'protocol', type: 'num', render: textCell},
+          {data: 'version', type: 'nito-peer-version', render: {...textCell, sort: NitoPeerOrder.versionKey}},
+          {data: 'country', render: textCell}
+        ];
+        if (showPort) columns.splice(1, 0, {data: 'port', render: textCell});
+        const typeOrder = $.fn.dataTable.ext.type.order;
+        typeOrder['nito-peer-version-asc'] = (a, b) => NitoPeerOrder.compareVersions(a, b, 1);
+        typeOrder['nito-peer-version-desc'] = (a, b) => NitoPeerOrder.compareVersions(a, b, -1);
 
         $('#connections-table').dataTable({
           autoWidth: true,
           searching: false,
           ordering: true,
-          order: [],
+          order: [[protocolColumn, 'desc'], [protocolColumn + 1, 'desc'], [0, 'asc']],
+          columnDefs: [{targets: '_all', width: showPort ? '20%' : '25%'}],
           responsive: true,
           lengthChange: true,
           processing: true,
@@ -109,19 +105,16 @@ block content
           },
           data: connectionRows,
           rowCallback: function (row, data, index) {
-            var colIndex = 1;
             var countryCell;
 
             $("td:eq(0)", row).text(data['address'] || '').addClass('breakWord');
 
-            if (setting_con_port_filter != '-1') {
+            if (showPort)
               $("td:eq(1)", row).text(data['port'] || '');
-              colIndex = 2;
-            }
 
-            $(`td:eq(${colIndex})`, row).text(data['protocol'] || '');
-            $(`td:eq(${colIndex + 1})`, row).text(data['version'] || '');
-            countryCell = $(`td:eq(${colIndex + 2})`, row).empty().text(data['country'] || countryUnknown);
+            $(`td:eq(${protocolColumn})`, row).text(data['protocol'] || '');
+            $(`td:eq(${protocolColumn + 1})`, row).text(data['version'] || '');
+            countryCell = $(`td:eq(${protocolColumn + 2})`, row).empty().text(data['country'] || countryUnknown);
             if (typeof data['country_code'] == 'string' && /^[a-z]{2}$/i.test(data['country_code']))
               countryCell.append($('<span>').addClass('margin-left-5 fi fi-' + data['country_code'].toLowerCase()));
           },
@@ -352,7 +345,7 @@ block content
             thead
               tr(class=theadClasses)
                 th.text-center #{settings.localization.net_address}
-                if settings.network_page.connections_table.port_filter != '-1'
+                if connectionPortFilter !== -1
                   th.text-center='Port'
                 th.text-center #{settings.localization.net_protocol}
                 th.text-center #{settings.localization.net_subversion}

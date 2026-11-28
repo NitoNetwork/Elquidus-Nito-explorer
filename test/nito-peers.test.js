@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const peerSync = require('../lib/peer-sync');
+const peerOrder = require('../public/js/nito-peer-order');
 
 test('peer endpoints use Core network metadata and parse IPv4, IPv6 and no-port forms', () => {
   assert.deepEqual(peerSync.normalizePeer({addr: '8.8.8.8:9100', network: 'ipv4', version: 70017, subver: '/Nito:4.0.0/'}), {
@@ -164,4 +165,24 @@ test('network tables render peer-controlled values as text', () => {
   assert.doesNotMatch(source, /\.html\(data\[/);
   assert.doesNotMatch(source, /\$\{data\.nodes\}/);
   assert.match(source, /\.text\(data\.nodes \|\| ''\)/);
+});
+
+test('peer subversions group Nito first and compare releases numerically within each client', () => {
+  const newestFirst = (a, b) => peerOrder.compareVersions(peerOrder.versionKey(a), peerOrder.versionKey(b), -1);
+  const versions = ['reader:10.0', 'Nito:4.9.0', '', '/Nito:4.10.0-rc.1/', 'reader:2.0',
+    'another:1.0', 'Nito:4.10.0'];
+  assert.deepEqual(versions.sort(newestFirst), [
+    'Nito:4.10.0', '/Nito:4.10.0-rc.1/', 'Nito:4.9.0', 'another:1.0', 'reader:10.0', 'reader:2.0', ''
+  ]);
+  assert.equal(newestFirst('Nito:4.10.0', '/Nito:4.10.0(example)/'), 0);
+  assert.ok(peerOrder.compareVersions(peerOrder.versionKey('Nito:4.9.0'), peerOrder.versionKey('Nito:4.10.0'), 1) < 0);
+});
+
+test('peer addresses sort by IPv4 octets and IPv6 words before named endpoints', () => {
+  const values = ['example.onion', '2606:4700::10', '194.33.87.199', '2606:4700::f', '2.56.27.210'];
+  assert.deepEqual(values.map(peerOrder.addressKey).sort(), [
+    '2.56.27.210', '194.33.87.199', '2606:4700::f', '2606:4700::10', 'example.onion'
+  ].map(peerOrder.addressKey));
+  assert.equal(peerOrder.addressKey('2606:4700::f'), peerOrder.addressKey('2606:4700:0:0:0:0:0:f'));
+  assert.equal(peerOrder.addressKey('::ffff:192.0.2.1'), peerOrder.addressKey('::ffff:c000:201'));
 });
