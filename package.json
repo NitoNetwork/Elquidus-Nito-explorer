@@ -82,6 +82,9 @@
   "overrides": {
     "jasmine": {
       "glob": "14.0.6"
+    },
+    "pm2": {
+      "ws": "8.23.1"
     }
   },
   "allowScripts": {
