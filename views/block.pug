@@ -133,7 +133,13 @@ block content
                   a.breakWord(href='/tx/' + txn.txid + '?blockhash=' + block.hash) #{txn.txid}
                 td.text-center #{txn.payment_output_count}
                 td.text-center
-                  =txn.total == null ? settings.localization.nito_unavailable : nitoMoney.coins(txn.total)
-                  if txn.privacy != 'transparent'
+                  if txn.privacy == 'orchard'
+                    - const movement = describePoolMovement(txn.orchard, settings.localization)
+                    =movement.amount == null ? settings.localization.nito_unavailable : movement.amount
                     br
-                    span.badge.bg-secondary=txn.privacy == 'orchard' ? 'Orchard' : settings.localization.nito_incomplete
+                    span.badge.bg-secondary.text-wrap=movement.label
+                  else
+                    =txn.total == null ? settings.localization.nito_unavailable : nitoMoney.coins(txn.total)
+                    if txn.privacy != 'transparent'
+                      br
+                      span.badge.bg-secondary=settings.localization.nito_incomplete

@@ -72,11 +72,15 @@ block content
           var timestamp = data[5]; //variables for better readability
           var severity = formattedAmount == null ? 'secondary' : NitoAmount.compare(amount, '#{settings.movement_page.movement_table.high_warning_flag}') === 1 ? 'danger' : NitoAmount.compare(amount, '#{settings.movement_page.movement_table.low_warning_flag}') === 1 ? 'warning' : 'success';
           var total = "<label class='badge bg-" + severity + "' style='margin-bottom:0;'>" + amountStr + "</label>";
-          if (data.indexOf('privacy:orchard') >= 0) total += '<br><span class="badge bg-secondary">Orchard</span>';
           if (data.indexOf('privacy:unknown') >= 0) total += '<br>#{settings.localization.nito_incomplete}';
           $("td:eq(0)", row).html('<a href="/tx/' + txhash + '"><span class="fa-regular fa-eye" data-bs-toggle="tooltip" data-bs-placement="top" title="#{settings.localization.view_tx}"></span></a>').addClass('text-center d-table-cell d-md-none');
           $("td:eq(1)", row).html('<a href="/tx/' + txhash + '">' + txhash + '</a>').addClass('breakWord d-none d-md-table-cell');
-          $("td:eq(2)", row).html(total).addClass('text-center');
+          var amountCell = $("td:eq(2)", row).html(total).addClass('text-center');
+          if (data.includes('privacy:orchard')) {
+            var movement = data.find(field => field?.orchard)?.orchard;
+            var caption = movement ? movement.label + ' · ' + (NitoAmount.format(movement.amount) ?? '#{settings.localization.nito_unavailable}') : 'Orchard';
+            amountCell.append('<br>', $('<span class="badge bg-secondary text-wrap">').text(caption));
+          }
           $("td:eq(3)", row).html('<span' + (#{settings.shared_pages.date_time.enable_alt_timezone_tooltips} == true ? ' data-bs-toggle="tooltip" data-bs-placement="auto" title="' + format_unixtime(timestamp, true) + '"' : '') + '>' + format_unixtime(timestamp) + '</span>').addClass('text-center');
         },
         fnDrawCallback: function(settings) {

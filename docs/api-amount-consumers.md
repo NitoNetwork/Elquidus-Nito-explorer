@@ -12,8 +12,8 @@ Unknown monetary values remain `null` or an HTTP 503 response, never a zero.
 | --- | --- |
 | Shared supply panel | `/ext/getsummary`: exact decimal formatting in `public/js/nito-amount.js`; the transparent/Orchard breakdown follows confirmed activation state |
 | Market capitalization panels | Same exact supply; the provider quote is an estimate rounded to eight decimals before integer multiplication; missing supply or quote displays unavailable |
-| Latest transactions | `/ext/getlasttxs`: exact decimal strings are split for presentation, without Number conversion; value means transparent outputs including change |
-| Movement page | Same endpoint; integer decimal comparisons determine warning thresholds, including amounts above Number precision; Orchard and incomplete metadata badges retained |
+| Latest transactions | Orchard rows display the labeled net pool movement from the transaction detail page. For transparent rows and the public `/ext/getlasttxs` field `amount`, the value is the sum of transparent outputs including change. |
+| Movement page | Filters and warning thresholds use the exact transparent output value. Orchard rows also show the net pool movement with its direction. |
 | Address history | `/ext/getaddresstxs`: exact strings from snapshot reads, with running transparent balances and signed net movement |
 | Address summary | Server formatting converts integer nitoshi strings to exact eight-decimal coin strings |
 | Transaction page | Exact transparent I/O, known fees and net Orchard balance are separate values; no recipient amount is inferred from a private bundle |

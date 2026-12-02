@@ -34,7 +34,12 @@ test('movement rows use exact warning comparisons and preserve unavailable/Orcha
   const callback = source.slice(source.indexOf('          var blockindex ='), source.indexOf('        },\n        fnDrawCallback'));
   const cells = new Map();
   const context = {NitoAmount: amounts, data: [1, 'hash', 'tx', 0, '1284565889.99999999', 123, 'privacy:orchard'], row: {},
-    $: selector => ({html(value) { cells.set(selector, value); return this; }, addClass() { return this; }}), format_unixtime: () => 'time'};
+    $: selector => ({
+      html(value) { cells.set(selector, value); return this; },
+      text(value) { return value; },
+      append(...values) { cells.set(selector, cells.get(selector) + values.join('')); return this; },
+      addClass() { return this; }
+    }), format_unixtime: () => 'time'};
   const executable = callback.replace(/#\{settings\.movement_page\.movement_table\.high_warning_flag\}/g, '1000000000')
     .replace(/#\{settings\.movement_page\.movement_table\.low_warning_flag\}/g, '1000000')
     .replace(/#\{settings\.shared_pages\.date_time\.enable_alt_timezone_tooltips\}/g, 'false')
@@ -43,11 +48,32 @@ test('movement rows use exact warning comparisons and preserve unavailable/Orcha
   assert.match(cells.get('td:eq(2)'), /1,284,565,889\.<span class="decimal">99999999/);
   assert.match(cells.get('td:eq(2)'), /bg-danger/);
   assert.match(cells.get('td:eq(2)'), /Orchard/);
+  context.data.push({orchard: {label: 'Net entry into the private Orchard pool', amount: '3998.99986000'}});
+  vm.runInNewContext(executable, context);
+  assert.match(cells.get('td:eq(2)'), /Net entry into the private Orchard pool · 3,998\.99986000/);
+  assert.match(cells.get('td:eq(2)'), /bg-danger/);
   context.data[4] = null; context.data[6] = 'privacy:unknown';
   vm.runInNewContext(executable, context);
   assert.match(cells.get('td:eq(2)'), /bg-secondary/);
   assert.match(cells.get('td:eq(2)'), /Unavailable/);
   assert.doesNotMatch(cells.get('td:eq(2)'), /NaN|undefined/);
+});
+
+test('latest transaction rows expose pool movement alongside the existing transparent amount', async t => {
+  const store = require('../lib/nito-store');
+  const db = require('../lib/database');
+  const labels = require('../lib/settings').localization;
+  const entry = {privacy: 'orchard', total: '0', vout: [], payment_output_count: 0,
+    orchard: {pool_delta_nitoshi: '399899986000'}, fee_nitoshi: '14000'};
+  t.mock.method(store, 'lastTransactions', async () => ({txs: [entry], count: 1, nextCursor: null}));
+
+  const {data: [tableRow]} = await db.get_last_txs({internal: true});
+  assert.equal(tableRow[4], '0.00000000');
+  assert.deepEqual(tableRow.at(-1).orchard, {amount: '3998.99986000', label: labels.nito_pool_entry});
+  const {data: [apiRow]} = await db.get_last_txs({internal: false});
+  assert.equal(apiRow.amount, '0.00000000');
+  assert.equal(apiRow.amount_scope, 'transparent_outputs');
+  assert.deepEqual(apiRow.orchard, entry.orchard);
 });
 
 test('every distributed locale supplies all new Nito and market labels', () => {

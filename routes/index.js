@@ -15,6 +15,7 @@ function send_block_data(res, block, txs, title_text, orphan) {
       orphan: orphan,
       confirmations: settings.shared_pages.confirmations,
       txs: txs,
+      describePoolMovement: nitoTransaction.describePoolMovement,
       showSync: db.check_show_sync_message(),
       customHash: get_custom_hash(),
       styleHash: get_style_hash(),
@@ -30,7 +31,7 @@ function send_tx_data(res, tx, blockcount, orphan) {
     {
       active: 'tx',
       tx: tx,
-      orchardMovement: nitoTransaction.poolMovement(tx.orchard),
+      orchardMovement: nitoTransaction.describePoolMovement(tx.orchard, settings.localization),
       orphan: orphan,
       confirmations: settings.shared_pages.confirmations,
       blockcount: blockcount,

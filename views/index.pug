@@ -69,9 +69,12 @@ block content
           var outputs = data[3];
           var paymentOutputs = data.find(function(v) { return typeof v === 'string' && v.indexOf('payment_outputs:') === 0; });
           if (paymentOutputs) outputs = paymentOutputs.substring('payment_outputs:'.length);
-          var amount = data[4] == null ? '#{settings.localization.nito_unavailable}' : String(data[4]);
+          var isOrchard = data.includes('privacy:orchard');
+          var movement = data.find(field => field?.orchard)?.orchard;
+          var value = isOrchard ? movement?.amount : data[4];
+          var amount = value == null ? '#{settings.localization.nito_unavailable}' : String(value);
           var amountParts = amount.split('.');
-          var amount = amountParts.length < 2 ? amount : amountParts[0] + '.<span class="decimal">' + amountParts[1] + '</span>';
+          if (amountParts.length === 2) amount = amountParts[0] + '.<span class="decimal">' + amountParts[1] + '</span>';
           var timestamp = data[5];
           var offset = 0;
 
@@ -79,10 +82,11 @@ block content
           $("td:eq(1)", row).html('<a href="/block/' + blockhash + '">' + blockindex + '</a>');
           $("td:eq(2)", row).html('<a href="/tx/' + txhash + '">' + txhash + '</a>').addClass("text-center breakWord d-none d-md-table-cell");
           $("td:eq(3)", row).html(outputs).addClass("text-center d-none d-sm-table-cell");
-          var privacy = data.find(function(v) { return typeof v === 'string' && v.indexOf('privacy:') === 0; });
-          if (privacy === 'privacy:orchard') amount += '<br><span class="badge bg-secondary">Orchard</span>';
-          if (privacy === 'privacy:unknown') amount += '<br>#{settings.localization.nito_incomplete}';
-          $("td:eq(4)", row).html(amount);
+          if (data.includes('privacy:unknown')) amount += '<br>#{settings.localization.nito_incomplete}';
+          var amountCell = $("td:eq(4)", row).html(amount);
+          if (isOrchard) {
+            amountCell.append('<br>', $('<span class="badge bg-secondary text-wrap">').text(movement?.label ?? 'Orchard'));
+          }
 
           if (#{settings.block_page.multi_algorithm.show_algo} == true) {
             var algo = (data.length > 6 && data[6].indexOf('algo:') == 0 ? data[6].substring('algo:'.length) : '');

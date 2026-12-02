@@ -65,8 +65,16 @@ test('transaction copy distinguishes Orchard bundle data from coinbase presentat
   assert.equal(locale.nito_actions, 'Orchard bundle actions');
   assert.match(locale.nito_pool_entry, /Net entry.*Orchard pool/i);
   assert.match(locale.nito_pool_exit, /Net exit.*Orchard pool/i);
-  assert.match(transaction, /orchardMovement\.direction == 'entry'/);
-  assert.match(transaction, /orchardMovement\.direction == 'exit'/);
+  const {describePoolMovement} = require('../lib/nito-transaction');
+  for (const [delta, amount, label] of [
+    ['399899986000', '3998.99986000', locale.nito_pool_entry],
+    ['-200000014000', '2000.00014000', locale.nito_pool_exit],
+    ['0', '0.00000000', locale.nito_pool_movement],
+    [null, null, locale.nito_pool_movement]
+  ]) {
+    assert.deepEqual(describePoolMovement({pool_delta_nitoshi: delta}, locale), {amount, label});
+  }
+  assert.match(transaction, /orchardMovement\.label/);
   assert.match(transaction, /script_type\s*!=\s*'nulldata'/);
   assert.match(transaction, /row\.addresses == 'coinbase'/);
   assert.match(transaction, /table-info/);

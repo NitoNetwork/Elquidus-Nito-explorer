@@ -50,10 +50,10 @@ and locktime. Unknown extensions, truncated data and private envelopes without
 their metadata remain `unknown`, never assumed fully transparent. This parser
 is a display completeness check, not a replacement for Core consensus validation.
 
-The block and latest-transaction lists label their amount as **transparent output
-value**, including transparent change. A zero on a fully Orchard row means zero
-transparent output value, not a zero private payment. Recipient counts on these
-lists count transparent outputs only. Transaction pages expose txid, block,
+The block and latest-transaction lists show the same net Orchard pool movement
+and direction as the transaction detail page. For transparent transactions they
+show the sum of transparent outputs, including change. The output count covers
+transparent payment outputs. Transaction pages expose txid, block,
 confirmations, size, known fee, actions and net pool balance separately.
 An orphan has confirmations `-1`; an unconfirmed transaction has `0`; a failed
 confirmation lookup has `null`. Block pages link with `?blockhash=...` so the
