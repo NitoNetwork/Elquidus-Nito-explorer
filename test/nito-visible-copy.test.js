@@ -83,29 +83,37 @@ test('transaction copy distinguishes Orchard bundle data from coinbase presentat
   assert.doesNotMatch(transaction, /tx\.privacy == 'transparent' \? settings\.localization\.nito_outputs/);
 });
 
-test('the outputs card shows a net Orchard entry beneath the transparent outputs', () => {
+test('net Orchard movements have a separate inputs or outputs card after the transparent cards', () => {
   const settings = require('../lib/settings');
   const nitoMoney = require('../lib/nito-amount');
   const {describePoolMovement} = require('../lib/nito-transaction');
   const render = pug.compileFile(path.join(root, 'views/nito-tx.pug'));
-  const {nito_outputs, nito_no_outputs, nito_pool_entry} = settings.localization;
-  function outputsCard(delta, vout) {
+  const labels = settings.localization;
+  function details(delta, vout = [], privacy = 'orchard') {
     const orchard = {pool_delta_nitoshi: delta};
-    const tx = {privacy: 'orchard', metadata_complete: true, vin: [], vout, orchard};
-    const html = render({settings, nitoMoney, active: 'tx', tx, orchardMovement: describePoolMovement(orchard, settings.localization)});
-    return html.split('<strong>' + nito_outputs + '</strong>')[1];
+    const tx = {privacy, metadata_complete: true, vin: [], vout, orchard};
+    return render({settings, nitoMoney, active: 'tx', tx, orchardMovement: describePoolMovement(orchard, labels)});
   }
 
-  const transparent = [{addresses: 'test-address', amount: '10000000000'}];
-  const mixed = outputsCard('1909999059316', transparent);
-  assert.match(mixed, /href="\/address\/test-address"/);
-  assert.match(mixed, /100\.00000000<\/td>/);
-  assert.ok(mixed.indexOf(nito_pool_entry) > mixed.indexOf('</table>'));
-  assert.ok(mixed.includes('19099.99059316 ' + settings.coin.symbol));
-  assert.ok(!mixed.includes(nito_no_outputs));
-  const shieldOnly = outputsCard('1909999059316', []);
-  assert.ok(shieldOnly.includes(nito_no_outputs) && shieldOnly.includes(nito_pool_entry));
-  for (const delta of ['-1909999059316', '0', null]) assert.ok(!outputsCard(delta, transparent).includes(nito_pool_entry));
+  const heading = 'id="orchard-flow-title"';
+  for (const [delta, publicValue, title, amount] of [
+    ['1909999059316', '10000000000', 'Orchard outputs', '19099.99059316'],
+    ['-8500007000', '8500000000', 'Orchard inputs', '85.00007000']
+  ]) {
+    const html = details(delta, [{addresses: 'test-address', amount: publicValue}]);
+    const start = html.indexOf(heading);
+    const address = html.indexOf('href="/address/test-address"');
+    assert.ok(address !== -1 && address < start);
+    assert.ok(html.slice(address, start).includes('>' + nitoMoney.coins(publicValue) + '</td>'));
+    const card = html.slice(start, html.indexOf('</table>', start));
+    assert.ok(card.includes('<strong>' + title + '</strong>'));
+    assert.ok(card.includes('>Adresse</th>') && card.includes('>' + settings.coin.symbol + '</th>'));
+    assert.ok(card.includes('<td>Bech32x private</td>') && card.includes('>' + amount + '</td>'));
+    assert.doesNotMatch(card, /<a\b/);
+  }
+  const fullEntry = details('1909999059316');
+  assert.ok(fullEntry.includes(labels.nito_no_outputs) && fullEntry.includes('<strong>Orchard outputs</strong>'));
+  for (const html of [details('0'), details(null), details('150', [], 'transparent')]) assert.ok(!html.includes(heading));
 });
 
 test('transaction table headers use concise output labels without changing transaction detail copy', () => {

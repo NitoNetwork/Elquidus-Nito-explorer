@@ -38,11 +38,13 @@ block content
             dd.col-12.col-md-6=tx.orchard && tx.orchard.actions != null ? tx.orchard.actions : settings.localization.nito_unavailable
             dt.col-12.col-md-6=orchardMovement.label
             dd.col-12.col-md-6=orchardMovement.amount == null ? settings.localization.nito_unavailable : orchardMovement.amount + ' ' + settings.coin.symbol
+    - const orchardDirection = tx.privacy == 'orchard' ? orchardMovement.direction : null
+    - const showOrchardCard = orchardDirection == 'entry' || orchardDirection == 'exit'
     .row
       each rows, side in {vin: tx.vin, vout: tx.vout}
         - var displayRows = side == 'vout' && tx.coinbase ? rows.filter(function(row) { return row.script_type != 'nulldata'; }) : rows
         .col-12.col-lg-6.cardSpacer
-          .card
+          .card(class={'h-100': showOrchardCard})
             .card-header: strong=side == 'vin' ? settings.localization.nito_inputs : settings.localization.nito_outputs
             if displayRows.length == 0
               .card-body=side == 'vin' ? settings.localization.nito_no_inputs : settings.localization.nito_no_outputs
@@ -70,7 +72,17 @@ block content
                                   summary Script
                                   code.breakWord=row.script
                           td.text-end=row.amount == null ? settings.localization.nito_unavailable : nitoMoney.coins(row.amount)
-            if side == 'vout' && tx.privacy == 'orchard' && orchardMovement.direction == 'entry'
-              dl.card-footer.d-flex.align-items-baseline.gap-2.px-2.mb-0
-                dt.fw-normal=orchardMovement.label
-                dd.ms-auto.mb-0.text-end.text-nowrap=orchardMovement.amount + ' ' + settings.coin.symbol
+      if showOrchardCard
+        .col-12.col-lg-6.cardSpacer(class={'offset-lg-6': orchardDirection == 'entry'})
+          .card
+            .card-header#orchard-flow-title: strong=orchardDirection == 'entry' ? settings.localization.nito_orchard_outputs : settings.localization.nito_orchard_inputs
+            .table-responsive
+              table.table.table-striped.mb-0(aria-labelledby='orchard-flow-title')
+                thead
+                  tr
+                    th(scope='col')=settings.localization.nito_orchard_address
+                    th.text-end(scope='col')=settings.coin.symbol
+                tbody
+                  tr
+                    td=settings.localization.nito_bech32x_private
+                    td.text-end.text-nowrap=orchardMovement.amount
