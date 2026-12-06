@@ -70,3 +70,7 @@ block content
                                   summary Script
                                   code.breakWord=row.script
                           td.text-end=row.amount == null ? settings.localization.nito_unavailable : nitoMoney.coins(row.amount)
+            if side == 'vout' && tx.privacy == 'orchard' && orchardMovement.direction == 'entry'
+              dl.card-footer.d-flex.align-items-baseline.gap-2.px-2.mb-0
+                dt.fw-normal=orchardMovement.label
+                dd.ms-auto.mb-0.text-end.text-nowrap=orchardMovement.amount + ' ' + settings.coin.symbol
