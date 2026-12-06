@@ -264,6 +264,13 @@ limit_req zone=nito_explorer_limit burst=80 nodelay;
 limit_req_status 429;
 ~~~
 
+The mainnet proxy compresses chart JSON when the client accepts gzip. A GET
+request shows `Content-Encoding: gzip` and `Vary: Accept-Encoding` in the response headers.
+
+~~~bash
+curl -fsS -H 'Accept-Encoding: gzip' -D - -o /dev/null https://explorer.nito.network/ext/getnetworkchartdata
+~~~
+
 ## Verify
 
 ~~~bash
