@@ -18,6 +18,20 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 async function port() { const s = net.createServer(); await new Promise(r => s.listen(0, '127.0.0.1', r)); const p = s.address().port; await new Promise(r => s.close(r)); return p; }
 async function until(fn, timeout = 60000) { const deadline = Date.now() + timeout; let error; while (Date.now() < deadline) { try { const v = await fn(); if (v) return v; } catch (e) { error = e; } await delay(200); } throw error || Error('Wait timed out'); }
 
+// A driver can accept a timeout option without sending a server-side limit.
+async function assertQueryDeadline(client, name, collections, limit, run) {
+  const seen = new Set();
+  const observe = ({commandName, command}) => {
+    if (commandName !== name || !collections.includes(command[name])) return;
+    assert.ok(Number.isInteger(command.maxTimeMS) && command.maxTimeMS > 0 && command.maxTimeMS <= limit,
+      `Invalid maxTimeMS on ${name} for ${command[name]}: ${command.maxTimeMS}`);
+    seen.add(command[name]);
+  };
+  client.on('commandStarted', observe);
+  try { await run(); } finally { client.off('commandStarted', observe); }
+  assert.deepEqual(seen, new Set(collections));
+}
+
 test('real Core regtest, exact Mongo indexing, HTTP and recovery', {timeout: 900000}, async t => {
   assert.ok(process.env.NITO_DAEMON, 'Set NITO_DAEMON to the tested Core executable');
   const {MongoMemoryReplSet} = require(process.env.NITO_TEST_TOOLS ? path.join(process.env.NITO_TEST_TOOLS, 'node_modules/mongodb-memory-server') : 'mongodb-memory-server');
@@ -115,7 +129,7 @@ test('real Core regtest, exact Mongo indexing, HTTP and recovery', {timeout: 900
   assert.equal(cases.private.tx.vout.length, 0); assert.ok(BigInt(cases.private.tx.fee_nitoshi) > 0n);
 
   mongo = await MongoMemoryReplSet.create({binary: {version: '7.0.14'}, replSet: {count: 1, storageEngine: 'wiredTiger'}, instanceOpts: [{ip: '127.0.0.1'}]});
-  conn = await new MongoClient(mongo.getUri()).connect();
+  conn = await new MongoClient(mongo.getUri(), {monitorCommands: true}).connect();
   const dbName = 'nito_explorer_test_' + randomBytes(6).toString('hex');
   const db = conn.db(dbName);
   const index = new Index(conn, db, rpc);
@@ -130,7 +144,7 @@ test('real Core regtest, exact Mongo indexing, HTTP and recovery', {timeout: 900
     return exact;
   };
   // Existing deployments bootstrap at their indexed tip, without replay.
-  await movementIndexer.refreshMovementCount();
+  await assertQueryDeadline(conn, 'aggregate', ['txes'], 15000, () => movementIndexer.refreshMovementCount());
   assert.ok(await assertMovementCount() > 0);
   const firstCount = await db.collection('txes').countDocuments();
   const assertTransactionCount = async () => {
@@ -415,7 +429,9 @@ test('real Core regtest, exact Mongo indexing, HTTP and recovery', {timeout: 900
   await rebuiltDb.collection('claimaddresses').updateOne({a_id: transparent}, {$set: {claim_name: 'Updated fixture label'}});
   assert.equal((await store.richlist()).balance.find(row => row.a_id === transparent).claim_name, 'Updated fixture label');
   await require('mongoose').disconnect();
-  await require('mongoose').connect(mongo.getUri(dbName));
+  const mongoose = await require('mongoose').connect(mongo.getUri(dbName), {monitorCommands: true});
+  await assertQueryDeadline(mongoose.connection.getClient(), 'find', ['coinstats', 'txes'], 2500,
+    () => store.lastTransactions({start: 0, length: 10, min: 0n, internal: true}));
   const peerUpdatedAt = new Date();
   await db.collection('peers').insertMany([
     {address: '8.8.8.8', port: '9100', protocol: '70016', version: '<img src=x onerror="window.peerXss=1">', network: 'ipv4',

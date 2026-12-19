@@ -23,8 +23,10 @@ not a guarantee that the application has no vulnerabilities.
 
 ## Compatibility decisions
 
-- Express remains on major 4 and Mongoose on major 8. MongoDB's driver remains
-  on major 6. This preserves the existing application and database contracts.
+- The explorer uses Express 4, Mongoose 9 and MongoDB driver 7. The isolated
+  integration suite uses mongodb-memory-server 12. Bounded queries use
+  `maxTimeMS` on the server and an `AbortSignal` on the client. Integration
+  tests check the commands sent by both the native driver and Mongoose's driver.
 - The obsolete request client is replaced by an Undici-backed GET adapter for
   market, price and other external HTTP integrations. It supports the options
   used in this repository: URL, JSON, headers, timeout and redirect control.
@@ -32,7 +34,9 @@ not a guarantee that the application has no vulnerabilities.
   `no_proxy` environment settings, limits decoded responses to 16 MiB and uses
   a 30-second absolute timeout unless the caller specifies another deadline.
   Core RPC continues to use its separate exact-number transport.
-- PM2 is installed locally from the lockfile. Forever commands fail with
+- PM2 is installed locally from the lockfile. The overrides for `semver`
+  (7.8.6) and `ws` (8.23.1) apply only to its dependency tree. Review both
+  pins when updating PM2. Forever commands fail with
   migration instructions; they do not start or stop any service. See the
   [installation guide](../README.md) for the supported operating commands.
 - Jasmine 5's `glob` dependency is narrowly overridden to 14.0.6. Its original

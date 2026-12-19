@@ -16,6 +16,6 @@ var PeersSchema = new Schema({
 
 // Deliberately non-unique: old databases can contain duplicate observations.
 // They age out through the existing TTL while new writes use address+port.
-PeersSchema.index({ address: 1, port: 1 }, { name: 'peer_lookup_idx', background: true });
+PeersSchema.index({ address: 1, port: 1 }, { name: 'peer_lookup_idx' });
 
 module.exports = mongoose.model('Peers', PeersSchema);
