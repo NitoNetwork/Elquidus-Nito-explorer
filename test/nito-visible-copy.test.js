@@ -83,7 +83,7 @@ test('transaction copy distinguishes Orchard bundle data from coinbase presentat
   assert.doesNotMatch(transaction, /tx\.privacy == 'transparent' \? settings\.localization\.nito_outputs/);
 });
 
-test('net Orchard movements have a separate inputs or outputs card after the transparent cards', () => {
+test('net Orchard movements follow the transparent card in the same column, shown first on mobile', () => {
   const settings = require('../lib/settings');
   const nitoMoney = require('../lib/nito-amount');
   const {describePoolMovement} = require('../lib/nito-transaction');
@@ -96,15 +96,23 @@ test('net Orchard movements have a separate inputs or outputs card after the tra
   }
 
   const heading = 'id="orchard-flow-title"';
-  for (const [delta, publicValue, title, amount] of [
-    ['1909999059316', '10000000000', 'Orchard outputs', '19099.99059316'],
-    ['-8500007000', '8500000000', 'Orchard inputs', '85.00007000']
+  for (const [delta, publicValue, title, amount, transparentTitle] of [
+    ['1909999059316', '10000000000', 'Orchard outputs', '19099.99059316', labels.nito_outputs],
+    ['-8500007000', '8500000000', 'Orchard inputs', '85.00007000', labels.nito_inputs]
   ]) {
     const html = details(delta, [{addresses: 'test-address', amount: publicValue}]);
     const start = html.indexOf(heading);
+    const column = '<div class="col-12 col-lg-6';
+    const transparent = html.indexOf('<strong>' + transparentTitle + '</strong>');
+    const parent = html.lastIndexOf(column, start);
+    assert.ok(parent >= 0 && parent < transparent && transparent < start);
+    assert.equal(parent, html.lastIndexOf(column, transparent));
+    assert.match(html.slice(parent, transparent), /order-first order-lg-0/);
+    assert.doesNotMatch(html.slice(parent, start), /\bh-100\b/);
+    assert.equal(html.lastIndexOf(heading), start);
     const address = html.indexOf('href="/address/test-address"');
-    assert.ok(address !== -1 && address < start);
-    assert.ok(html.slice(address, start).includes('>' + nitoMoney.coins(publicValue) + '</td>'));
+    assert.ok(address !== -1);
+    assert.ok(html.slice(address, html.indexOf('</tr>', address)).includes('>' + nitoMoney.coins(publicValue) + '</td>'));
     const card = html.slice(start, html.indexOf('</table>', start));
     assert.ok(card.includes('<strong>' + title + '</strong>'));
     assert.ok(card.includes('>Adresse</th>') && card.includes('>' + settings.coin.symbol + '</th>'));
