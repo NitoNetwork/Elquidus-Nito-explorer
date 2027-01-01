@@ -61,25 +61,30 @@ block content
           }
         },
         rowCallback: function(row, data, index) {
-          var blockindex = data[0]; //variables for better readability
-          var blockhash = data[1]; //variables for better readability
-          var txhash = data[2]; //variables for better readability
-          var outputs = data[3]; //variables for better readability
-          var amount = data[4]; //variables for better readability
-          var formattedAmount = NitoAmount.format(amount);
-          var amountParts = formattedAmount == null ? [] : formattedAmount.split('.');
-          var amountStr = amountParts.length ? amountParts[0] + '.<span class="decimal">' + amountParts[1] + '</span>' : '#{settings.localization.nito_unavailable}';
-          var timestamp = data[5]; //variables for better readability
-          var severity = formattedAmount == null ? 'secondary' : NitoAmount.compare(amount, '#{settings.movement_page.movement_table.high_warning_flag}') === 1 ? 'danger' : NitoAmount.compare(amount, '#{settings.movement_page.movement_table.low_warning_flag}') === 1 ? 'warning' : 'success';
-          var total = "<label class='badge bg-" + severity + "' style='margin-bottom:0;'>" + amountStr + "</label>";
-          if (data.indexOf('privacy:unknown') >= 0) total += '<br>#{settings.localization.nito_incomplete}';
-          $("td:eq(0)", row).html('<a href="/tx/' + txhash + '"><span class="fa-regular fa-eye" data-bs-toggle="tooltip" data-bs-placement="top" title="#{settings.localization.view_tx}"></span></a>').addClass('text-center d-table-cell d-md-none');
+          var txhash = data[2];
+          var amount = data[4];
+          var timestamp = data[5];
+          function amountBadge(value) {
+            var formatted = NitoAmount.format(value);
+            if (formatted == null) return '<span class="badge bg-secondary">#{settings.localization.nito_unavailable}</span>';
+            var parts = formatted.split('.');
+            var severity = NitoAmount.compare(value, '#{settings.movement_page.movement_table.high_warning_flag}') === 1 ? 'danger' :
+              NitoAmount.compare(value, '#{settings.movement_page.movement_table.low_warning_flag}') === 1 ? 'warning' : 'success';
+            return '<span class="badge bg-' + severity + '">' + parts[0] + '.<span class="decimal">' + parts[1] + '</span></span>';
+          }
+          $("td:eq(0)", row).html('<a href="/tx/' + txhash + '" aria-label="#{settings.localization.view_tx}"><span class="fa-regular fa-eye" data-bs-toggle="tooltip" data-bs-placement="top" title="#{settings.localization.view_tx}"></span></a>').addClass('text-center d-table-cell d-md-none');
           $("td:eq(1)", row).html('<a href="/tx/' + txhash + '">' + txhash + '</a>').addClass('breakWord d-none d-md-table-cell');
-          var amountCell = $("td:eq(2)", row).html(total).addClass('text-center');
+          var amountCell = $("td:eq(2)", row).addClass('text-center');
           if (data.includes('privacy:orchard')) {
             var movement = data.find(field => field?.orchard)?.orchard;
-            var caption = movement ? movement.label + ' · ' + (NitoAmount.format(movement.amount) ?? '#{settings.localization.nito_unavailable}') : 'Orchard';
-            amountCell.append('<br>', $('<span class="badge bg-secondary text-wrap">').text(caption));
+            var amounts = $('<div class="movement-amounts">');
+            amounts.append($('<small>').text(movement?.label ?? '#{settings.localization.nito_pool_movement}'), amountBadge(movement?.amount));
+            if (NitoAmount.compare(amount, '0') !== 0)
+              amounts.append($('<small>').text('#{settings.localization.nito_outputs}'), amountBadge(amount));
+            amountCell.html(amounts);
+          } else {
+            amountCell.html(amountBadge(amount));
+            if (data.includes('privacy:unknown')) amountCell.append('<br>', '#{settings.localization.nito_incomplete}');
           }
           $("td:eq(3)", row).html('<span' + (#{settings.shared_pages.date_time.enable_alt_timezone_tooltips} == true ? ' data-bs-toggle="tooltip" data-bs-placement="auto" title="' + format_unixtime(timestamp, true) + '"' : '') + '>' + format_unixtime(timestamp) + '</span>').addClass('text-center');
         },
@@ -146,11 +151,13 @@ block content
                 span.fw-bold=settings.localization.last_updated + ':'
                 span.text-muted#lastUpdatedDate
           if settings.movement_page.page_header.show_description == true
+            - var minimum = new Intl.NumberFormat('en', {maximumFractionDigits: 8}).format(settings.movement_page.movement_table.min_amount);
+            - var description = settings.localization.move_description.replace('{1}', minimum).replace('{2}', settings.coin.name);
             if settings.movement_page.page_header.show_title != true && settings.movement_page.page_header.show_last_updated != true
               #page-title-container
-                .sub-page-header.text-muted=settings.localization.move_description.replace('{1}', settings.movement_page.movement_table.min_amount).replace('{2}', settings.coin.name)
+                .sub-page-header.text-muted=description
             else
-              .sub-page-header.text-muted=settings.localization.move_description.replace('{1}', settings.movement_page.movement_table.min_amount).replace('{2}', settings.coin.name)
+              .sub-page-header.text-muted=description
       .cardSpacer.clearfix
     .card.card-default.border-0.cardSpacer
       .card-header

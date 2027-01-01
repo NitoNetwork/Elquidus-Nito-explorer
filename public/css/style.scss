@@ -1277,6 +1277,47 @@ tr {
   font-size: 0.7em;
 }
 
+#movement-table {
+  td {
+    vertical-align: middle;
+  }
+
+  .badge {
+    font-size: .875em;
+    font-variant-numeric: tabular-nums;
+
+    .decimal {
+      font-size: .85em;
+    }
+
+    @if $theme-name == "darkly" {
+      &.bg-success, &.bg-warning, &.bg-danger {
+        color: #111;
+      }
+    }
+  }
+}
+
+.movement-amounts {
+  display: inline-grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  justify-items: end;
+  gap: 4px 10px;
+  text-align: right;
+
+  @media (max-width: 991px) {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+    text-align: center;
+    gap: 2px;
+
+    .badge + small {
+      margin-top: 4px;
+    }
+  }
+}
+
 .cardSpacer {
   margin-bottom: 10px;
 }
@@ -1527,6 +1568,18 @@ tr {
     font-size: .65rem;
     margin-left: .05rem;
     margin-right: .05rem;
+  }
+}
+
+@media (max-width: 350px) {
+  #inner-header-side {
+    .logo-main {
+      padding: 0 4px;
+    }
+
+    .side-header-toggle {
+      padding-left: 4px;
+    }
   }
 }
 

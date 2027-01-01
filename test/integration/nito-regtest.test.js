@@ -135,15 +135,35 @@ test('real Core regtest, exact Mongo indexing, HTTP and recovery', {timeout: 900
   const index = new Index(conn, db, rpc);
   await index.sync(collect);
   const movementIndexer = new Index(conn, db, rpc, 'Nito', {movementMinimum: '0.1'});
-  const {decimal} = require('../../lib/nito-index');
   const {countAt} = require('../../lib/nito-movement-count');
+  const expectedMovements = async (database, minimum) => {
+    const txs = await database.collection('txes').find({schema_version: 2},
+      {projection: {total: 1, 'orchard.value_balance_nitoshi': 1}}).toArray();
+    return txs.filter(tx => {
+      const total = BigInt(tx.total);
+      const balance = BigInt(tx.orchard?.value_balance_nitoshi ?? 0);
+      return total >= minimum || balance <= -minimum || (total > 0n && balance >= minimum);
+    }).length;
+  };
   const assertMovementCount = async (minimum = 10000000n) => {
     const state = await index.state();
-    const exact = await db.collection('txes').countDocuments({schema_version: 2, total: {$gte: decimal(minimum)}});
+    const exact = await expectedMovements(db, minimum);
     assert.equal(countAt(state, minimum), exact);
     return exact;
   };
   // Existing deployments bootstrap at their indexed tip, without replay.
+  await db.collection('txes').updateMany({privacy: 'orchard'}, {$unset: {orchard_movement: ''}});
+  await db.collection('nito_state').updateOne({_id: 'Nito'},
+    {$set: {movement_count: {hash: mixedHash, minimum: '10000000', count: 0}}});
+  await movementIndexer.init();
+  for (const {id, tx} of [cases.shield, cases.unshield, cases.mixed]) {
+    const stored = await db.collection('txes').findOne({txid: id});
+    const delta = BigInt(tx.orchard.pool_delta_nitoshi);
+    assert.equal(BigInt(stored.orchard_movement), delta < 0n ? -delta : delta);
+    assert.equal(String(stored.total), String(tx.total));
+    assert.equal('orchard_movement' in txlib.publicRecord(stored), false);
+  }
+  assert.equal(await db.collection('txes').countDocuments({privacy: 'transparent', orchard_movement: {$exists: true}}), 0);
   await assertQueryDeadline(conn, 'aggregate', ['txes'], 15000, () => movementIndexer.refreshMovementCount());
   assert.ok(await assertMovementCount() > 0);
   const firstCount = await db.collection('txes').countDocuments();
@@ -322,8 +342,7 @@ test('real Core regtest, exact Mongo indexing, HTTP and recovery', {timeout: 900
   const {movement_count: materializedMovement, ...checkpoint} = afterStartupState;
   assert.deepEqual(checkpoint, startupState);
   assert.equal(materializedMovement.hash, checkpoint.hash);
-  assert.equal(materializedMovement.count, await rebuiltDb.collection('txes').countDocuments(
-    {schema_version: 2, total: {$gte: decimal(materializedMovement.minimum)}}));
+  assert.equal(materializedMovement.count, await expectedMovements(rebuiltDb, BigInt(materializedMovement.minimum)));
   const afterStartupStats = await rebuiltDb.collection('coinstats').findOne({coin: 'Nito'});
   for (const field of ['txes', 'last', 'count', 'schema_version', 'supply', 'pools']) assert.deepEqual(afterStartupStats[field], startupStats[field], 'startup preserves ' + field);
   for (const [name, count] of Object.entries(startupCounts)) assert.equal(await rebuiltDb.collection(name).countDocuments(), count, 'startup preserves ' + name);
@@ -338,17 +357,25 @@ test('real Core regtest, exact Mongo indexing, HTTP and recovery', {timeout: 900
   await index.sync(collect);
   assert.equal((await db.collection('addresses').findOne({a_id: transparent})).balance.toString(), before);
 
+  // Only the Orchard leg crosses this threshold, by virtue of the fee.
+  const exitMinimum = BigInt(mixed.total) + 1n;
+  assert.ok(BigInt(mixed.orchard.value_balance_nitoshi) >= exitMinimum);
+  const exitCutoff = money.coins(exitMinimum);
+  await new Index(conn, db, rpc, 'Nito', {movementMinimum: exitCutoff}).refreshMovementCount();
+  await assertMovementCount(exitMinimum);
   await rpc('invalidateblock', [mixedHash]);
   assert.equal((await rpc('getblockheader', [mixedHash])).confirmations, -1);
   await index.sync(collect);
   assert.equal(await db.collection('txes').findOne({txid: mixedId}), null);
   await assertTransactionCount();
-  await assertMovementCount();
+  await assertMovementCount(exitMinimum);
   await rpc('reconsiderblock', [mixedHash]);
   await index.sync(collect);
   assert.equal((await db.collection('addresses').findOne({a_id: transparent})).balance.toString(), before);
   assert.equal(await db.collection('txes').countDocuments(), firstCount);
   await assertTransactionCount();
+  await assertMovementCount(exitMinimum);
+  await movementIndexer.refreshMovementCount();
   await assertMovementCount();
 
   const faultHash = await mine();
@@ -527,9 +554,17 @@ test('real Core regtest, exact Mongo indexing, HTTP and recovery', {timeout: 900
   assert.equal(lastPublic.length, 4);
   assert.deepEqual(last.data.map(row => row[2]), lastPublic.map(row => row.txid));
   const filtered = await (await fetch(latest + '0.1/0/10/internal')).json();
-  const filteredCount = await db.collection('txes').countDocuments({schema_version: 2, total: {$gte: require('../../lib/nito-index').decimal('10000000')}});
+  const filteredCount = await expectedMovements(db, 10000000n);
   assert.equal(filtered.recordsFiltered, filteredCount);
   assert.equal(filtered.data.length, Math.min(filteredCount, 10));
+  assert.equal(filtered.data.filter(row => row[2] === mixedId).length, 1);
+  const movements = await (await fetch(latest + exitCutoff + '/0/10/internal')).json();
+  assert.equal(movements.recordsFiltered, await expectedMovements(db, exitMinimum));
+  const withdrawal = movements.data.find(row => row[2] === mixedId);
+  assert.equal(withdrawal[4], money.coins(mixed.total));
+  assert.equal(withdrawal.at(-1).orchard.amount, money.coins(mixed.orchard.value_balance_nitoshi));
+  const external = await (await fetch(latest + exitCutoff + '/0/10')).json();
+  assert.ok(external.every(row => row.txid !== mixedId && row.amount_scope === 'transparent_outputs'));
   const traditional = await (await fetch(latest + '0/0/30')).json();
   const traversed = [];
   let cursor = '';

@@ -13,6 +13,7 @@ test('indexer initialization creates the compound index for the latest transacti
     createCollection: async () => {},
     collection: name => ({
       findOne: async () => state,
+      find: () => [],
       createIndex: async (keys, options) => {
         if (name === 'txes') transactionIndexes.push({keys, options});
       }
@@ -30,6 +31,10 @@ test('indexer initialization creates the compound index for the latest transacti
   assert.deepEqual(transactionIndexes.find(entry => entry.options?.name === 'nito_v4_schema_total'), {
     keys: {schema_version: 1, total: 1},
     options: {name: 'nito_v4_schema_total'}
+  });
+  assert.deepEqual(transactionIndexes.find(entry => entry.options?.name === 'nito_v4_orchard_movement'), {
+    keys: {orchard_movement: 1, total: 1},
+    options: {name: 'nito_v4_orchard_movement', partialFilterExpression: {schema_version: 2, privacy: 'orchard'}}
   });
 });
 

@@ -13,7 +13,7 @@ Unknown monetary values remain `null` or an HTTP 503 response, never a zero.
 | Shared supply panel | `/ext/getsummary`: exact decimal formatting in `public/js/nito-amount.js`; the transparent/Orchard breakdown follows confirmed activation state |
 | Market capitalization panels | Same exact supply; the provider quote is an estimate rounded to eight decimals before integer multiplication; missing supply or quote displays unavailable |
 | Latest transactions | Orchard rows display the labeled net pool movement from the transaction detail page. For transparent rows and the public `/ext/getlasttxs` field `amount`, the value is the sum of transparent outputs including change. |
-| Movement page | Filters and warning thresholds use the exact transparent output value. Orchard rows also show the net pool movement with its direction. |
+| Movement page | A transaction qualifies once if either the transparent output total or the absolute net Orchard transfer meets the minimum. The table formats and colors each amount independently. |
 | Address history | `/ext/getaddresstxs`: exact strings from snapshot reads, with running transparent balances and signed net movement |
 | Address summary | Server formatting converts integer nitoshi strings to exact eight-decimal coin strings |
 | Transaction page | Exact transparent I/O, known fees and net Orchard balance are separate values; no recipient amount is inferred from a private bundle |
@@ -26,7 +26,8 @@ Unknown monetary values remain `null` or an HTTP 503 response, never a zero.
 ### Transaction pagination
 
 `GET /ext/getlasttxs/:min/:start?/:length?` returns the existing JSON array.
-`min` is a nonnegative decimal amount in coins, `start` is a nonnegative integer,
+`min` filters the transparent output total in coins, including change.
+It is a nonnegative decimal, `start` is a nonnegative integer,
 and `length` is an integer from 1 through the configured limit (100 by default).
 Out-of-range or malformed parameters return HTTP 400. The database reads for
 a page share a 2.5-second budget. A timeout returns HTTP 503 with no partial
@@ -34,9 +35,19 @@ page. Use a cursor for deep sequential pagination to avoid scanning earlier
 pages. The explorer table uses a count maintained by the indexer for an
 unfiltered list. The indexer also keeps an exact total for the configured
 Movements threshold, updating or reverting both totals with the block.
-On first sync or after a threshold change, the indexer initializes the total
-from the existing indexed data at one checkpoint. Other filters and requests
-made before initialization use the indexed count.
+The Movements table uses the `/internal` format with a positive minimum. It
+also includes transactions whose net Orchard transfer meets that minimum
+when their transparent outputs fall below it. A withdrawal can include fees.
+A fee alone without transparent output does not reveal a private payment.
+The two amounts are never added together. The public array and cursor formats
+keep their transparent output filter and `amount_scope`.
+
+On upgrade, run the updated block sync before starting the updated web app.
+It creates a partial index for Orchard rows and fills their filter amounts
+from stored pool deltas in resumable batches. This requires no block replay.
+The indexer rebuilds the previous transparent-only counter at one checkpoint
+and repeats the count if the configured minimum changes. Other positive
+table filters use indexed counts for two disjoint ranges at the same snapshot.
 
 Address history starts from the stored balance and adjusts it for the
 requested position. The explorer table reuses address counts for the same

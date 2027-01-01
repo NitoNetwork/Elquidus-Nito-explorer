@@ -31,27 +31,48 @@ test('browser amount consumer preserves nitoshis beyond Number precision', () =>
 
 test('movement rows use exact warning comparisons and preserve unavailable/Orchard states', () => {
   const source = fs.readFileSync(path.join(__dirname, '../views/movement.pug'), 'utf8').replace(/\r\n/g, '\n');
-  const callback = source.slice(source.indexOf('          var blockindex ='), source.indexOf('        },\n        fnDrawCallback'));
+  const callback = source.split('rowCallback: function(row, data, index) {')[1].split('        },\n        fnDrawCallback')[0];
   const cells = new Map();
   const context = {NitoAmount: amounts, data: [1, 'hash', 'tx', 0, '1284565889.99999999', 123, 'privacy:orchard'], row: {},
     $: selector => ({
-      html(value) { cells.set(selector, value); return this; },
+      content: '',
+      html(value) { this.content = String(value); cells.set(selector, this.content); return this; },
       text(value) { return value; },
-      append(...values) { cells.set(selector, cells.get(selector) + values.join('')); return this; },
+      append(...values) { return this.html(this.content + values.join('')); },
+      toString() { return this.content; },
       addClass() { return this; }
     }), format_unixtime: () => 'time'};
   const executable = callback.replace(/#\{settings\.movement_page\.movement_table\.high_warning_flag\}/g, '1000000000')
     .replace(/#\{settings\.movement_page\.movement_table\.low_warning_flag\}/g, '1000000')
     .replace(/#\{settings\.shared_pages\.date_time\.enable_alt_timezone_tooltips\}/g, 'false')
+    .replace(/#\{settings\.localization\.nito_pool_movement\}/g, 'Net private Orchard pool movement')
+    .replace(/#\{settings\.localization\.nito_outputs\}/g, 'Transparent outputs')
     .replace(/#\{[^}]+\}/g, 'Unavailable');
   vm.runInNewContext(executable, context);
   assert.match(cells.get('td:eq(2)'), /1,284,565,889\.<span class="decimal">99999999/);
   assert.match(cells.get('td:eq(2)'), /bg-danger/);
-  assert.match(cells.get('td:eq(2)'), /Orchard/);
+  assert.match(cells.get('td:eq(2)'), /Orchard pool movement.*bg-secondary.*Unavailable/);
   context.data.push({orchard: {label: 'Net entry into the private Orchard pool', amount: '3998.99986000'}});
   vm.runInNewContext(executable, context);
-  assert.match(cells.get('td:eq(2)'), /Net entry into the private Orchard pool · 3,998\.99986000/);
-  assert.match(cells.get('td:eq(2)'), /bg-danger/);
+  assert.match(cells.get('td:eq(2)'), /Net entry into the private Orchard pool.*bg-success">3,998\.<span class="decimal">99986000/);
+  assert.match(cells.get('td:eq(2)'), /Transparent outputs.*bg-danger/);
+  context.data[4] = '106.68802200';
+  context.data[7].orchard.amount = '1000020.92439798';
+  vm.runInNewContext(executable, context);
+  assert.match(cells.get('td:eq(2)'), /bg-warning">1,000,020\.<span class="decimal">92439798/);
+  assert.match(cells.get('td:eq(2)'), /Transparent outputs.*bg-success">106\.<span class="decimal">68802200/);
+  context.data[4] = '0.00000000';
+  vm.runInNewContext(executable, context);
+  assert.doesNotMatch(cells.get('td:eq(2)'), /Transparent outputs|bg-success/);
+  context.data[4] = '999999.99993001';
+  context.data[7].orchard = {label: 'Net exit from the private Orchard pool', amount: '1000000.00000001'};
+  vm.runInNewContext(executable, context);
+  assert.match(cells.get('td:eq(2)'), /Net exit.*bg-warning">1,000,000\.<span class="decimal">00000001/);
+  assert.match(cells.get('td:eq(2)'), /Transparent outputs.*bg-success">999,999\.<span class="decimal">99993001/);
+  context.data[4] = '1000000.00000000'; context.data[6] = 'privacy:transparent';
+  vm.runInNewContext(executable, context);
+  assert.match(cells.get('td:eq(2)'), /bg-success">1,000,000\.<span class="decimal">00000000/);
+  assert.doesNotMatch(cells.get('td:eq(2)'), /Orchard/);
   context.data[4] = null; context.data[6] = 'privacy:unknown';
   vm.runInNewContext(executable, context);
   assert.match(cells.get('td:eq(2)'), /bg-secondary/);
