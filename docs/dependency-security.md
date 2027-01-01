@@ -34,12 +34,12 @@ not a guarantee that the application has no vulnerabilities.
   `no_proxy` environment settings, limits decoded responses to 16 MiB and uses
   a 30-second absolute timeout unless the caller specifies another deadline.
   Core RPC continues to use its separate exact-number transport.
-- PM2 is installed locally from the lockfile. The overrides for `semver`
-  (7.8.6) and `ws` (8.23.1) apply only to its dependency tree. Review both
-  pins when updating PM2. Forever commands fail with
+- PM2 is installed locally from the lockfile. The overrides for `js-yaml`
+  (4.3.3), `semver` (7.8.6) and `ws` (8.23.4) apply only to its dependency
+  tree. Review these pins when updating PM2. Forever commands fail with
   migration instructions; they do not start or stop any service. See the
   [installation guide](../README.md) for the supported operating commands.
-- Jasmine 5's `glob` dependency is narrowly overridden to 14.0.6. Its original
+- Jasmine 5's `glob` dependency is narrowly overridden to 15.0.21. Its original
   version range includes vulnerable releases. The existing synchronous discovery
   API, patterns and exclusions were checked with the current test runner. Review
   this override when updating Jasmine; do not apply a global glob override.
