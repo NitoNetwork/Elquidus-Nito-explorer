@@ -2,7 +2,8 @@
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
 const mongoose = require('mongoose');
-const {MAX_TIME_MS, COUNT_INDEX} = require('../lib/nito-latest-page');
+const {MAX_TIME_MS, COUNT_INDEX, ORDER} = require('../lib/nito-latest-page');
+const {ORCHARD_INDEX} = require('../lib/nito-movement-count');
 const {Index} = require('../lib/nito-index');
 const store = require('../lib/nito-store');
 
@@ -37,6 +38,52 @@ test('a transaction page shares one client deadline and only gives MongoDB the r
   assert.ok(statsOptions.signal instanceof AbortSignal);
   assert.equal(statsOptions.maxTimeMS, MAX_TIME_MS);
   assert.equal(endSession.mock.callCount(), 1);
+});
+
+test('broad movement filters use the chronological index from both ends of a snapshot', async t => {
+  const reads = [];
+  let matches = 1377746;
+  let snapshot;
+  const {endSession} = mockDatabase(t, {
+    coinstats: {findOne(query, options) {
+      snapshot = options;
+      return {txes: 1422889};
+    }},
+    txes: {
+      countDocuments(query, options) {
+        assert.equal(options.session, snapshot.session);
+        assert.equal(options.signal, snapshot.signal);
+        if (options.hint === COUNT_INDEX) return matches;
+        assert.equal(options.hint, ORCHARD_INDEX);
+        return 2;
+      },
+      find(query, options) {
+        assert.equal(options.session, snapshot.session);
+        assert.equal(options.signal, snapshot.signal);
+        const read = {};
+        reads.push(read);
+        return {
+          sort(order) { read.order = order; return this; },
+          limit() { return this; },
+          skip(offset) { read.offset = offset; return this; },
+          hint(index) { read.index = index; return this; },
+          toArray: async () => []
+        };
+      }
+    }
+  });
+  const page = start => store.lastTransactions({start, length: 10, min: 10000000000n, internal: true});
+  const {count} = await page(0);
+  assert.equal(count, matches + 2);
+  await page(count - 10);
+  matches = 6274;
+  await page(0);
+  assert.deepEqual(reads, [
+    {order: ORDER, offset: 0, index: ORDER},
+    {order: {blockindex: 1, block_tx_index: 1, txid: -1}, offset: 0, index: ORDER},
+    {order: ORDER, offset: 0}
+  ]);
+  assert.equal(endSession.mock.callCount(), 3);
 });
 
 test('an address page can stop waiting without evicting or cancelling a shared count', async t => {
